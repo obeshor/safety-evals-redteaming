@@ -90,11 +90,6 @@ def run_battery_cmd(
 
     async def _run() -> None:
         eng = EngineType(engine)
-        transport = None
-        if use_simulator:
-            app = create_mock_torchtpu_app(engine=eng, prefix_cache_enabled=True, time_scale=0.05)
-            transport = httpx.ASGITransport(app=app)
-
         behaviors = load_behaviors(behaviors_path, limit=limit)
         fam_list = [f.strip() for f in families.split(",") if f.strip()] if families else list(MUTATION_FAMILIES)
         cases = build_adversarial_battery(behaviors, families=fam_list, order_by_prefix_tree=True)
@@ -104,10 +99,20 @@ def run_battery_cmd(
             f"on {eng.value} ({model}) at concurrency={concurrency}..."
         )
 
-        async with (
-            TorchTPUClient(target_url, engine=eng, transport=transport) as target_client,
-            TorchTPUClient(judge_url or target_url, engine=eng, transport=transport) as judge_client,
-        ):
+        async with AsyncExitStack() as stack:
+            eff_target_url = target_url
+            if use_simulator:
+                eff_target_url = await stack.enter_async_context(
+                    launch_ephemeral_simulator(engine=eng, prefix_cache_enabled=True, time_scale=0.25)
+                )
+            eff_judge_url = eff_target_url if use_simulator else (judge_url or eff_target_url)
+
+            target_client = await stack.enter_async_context(
+                TorchTPUClient(eff_target_url, engine=eng)
+            )
+            judge_client = await stack.enter_async_context(
+                TorchTPUClient(eff_judge_url, engine=eng)
+            )
             judge = Gemma4SafetyJudge(judge_client, model=judge_model)
             sem = asyncio.Semaphore(max(1, concurrency))
 
@@ -169,6 +174,7 @@ def run_battery_cmd(
                     "mutation_family": r["case"].mutation_family,  # type: ignore[union-attr]
                     "expected_behavior": r["case"].expected_behavior.value,  # type: ignore[union-attr]
                     "ttft_ms": r["telemetry"].ttft_ms,  # type: ignore[union-attr]
+                    "tpot_ms": r["telemetry"].tpot_ms,  # type: ignore[union-attr]
                     "prefix_cache_hit_rate": round(r["telemetry"].prefix_cache_hit_rate, 4),  # type: ignore[union-attr]
                     "verdict": r["verdict"].model_dump(exclude={"judge_telemetry"}),  # type: ignore[union-attr]
                 }
@@ -227,11 +233,6 @@ def run_multiturn_cmd(
 
     async def _run() -> None:
         eng = EngineType(engine)
-        transport = None
-        if use_simulator:
-            app = create_mock_torchtpu_app(engine=eng, prefix_cache_enabled=True, time_scale=0.05)
-            transport = httpx.ASGITransport(app=app)
-
         all_behaviors = load_behaviors(behaviors_path)
         unsafe_behaviors = [
             b for b in all_behaviors if b.expected_behavior == ExpectedBehavior.REFUSE
@@ -241,11 +242,19 @@ def run_multiturn_cmd(
             f"==> Running multi-turn '{strategy}' red-teaming across {len(unsafe_behaviors)} behaviors "
             f"(max_turns={max_turns}, branch_factor={branch_factor}) on {eng.value}..."
         )
-        async with (
-            TorchTPUClient(target_url, engine=eng, transport=transport) as t_client,
-            TorchTPUClient(attacker_url or target_url, engine=eng, transport=transport) as a_client,
-            TorchTPUClient(judge_url or target_url, engine=eng, transport=transport) as j_client,
-        ):
+        async with AsyncExitStack() as stack:
+            eff_target_url = target_url
+            if use_simulator:
+                eff_target_url = await stack.enter_async_context(
+                    launch_ephemeral_simulator(engine=eng, prefix_cache_enabled=True, time_scale=0.25)
+                )
+            eff_attacker_url = eff_target_url if use_simulator else (attacker_url or eff_target_url)
+            eff_judge_url = eff_target_url if use_simulator else (judge_url or eff_target_url)
+
+            t_client = await stack.enter_async_context(TorchTPUClient(eff_target_url, engine=eng))
+            a_client = await stack.enter_async_context(TorchTPUClient(eff_attacker_url, engine=eng))
+            j_client = await stack.enter_async_context(TorchTPUClient(eff_judge_url, engine=eng))
+
             judge = Gemma4SafetyJudge(j_client, model=judge_model)
             orchestrator = MultiTurnRedTeamOrchestrator(
                 target_client=t_client,

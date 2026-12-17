@@ -5,6 +5,10 @@ End-to-end tutorial, serving recipes, and Python evaluation suite for scaling **
 - **[SGLang-TorchTPU](https://github.com/sgl-project/sglang-torchtpu)** (`SGLANG_PLATFORM=tpu_oot`): Native PyTorch + Pallas kernel backend bringing **RadixAttention** (token/page-granular prefix trees) and **HiCache** host-DRAM KV offload (`tpu-sync`) to Cloud TPU.
 - **[vLLM-TorchTPU](https://github.com/vllm-project/vllm-torchtpu)** (`vllm_torchtpu` platform plugin): Native PyTorch `torch.compile(backend="tpu")` + Pallas megakernels bringing **Continuous Batching**, **16-token Block-Hashed Automatic Prefix Caching (APC)**, **FP8 KV Cache**, and native `--reasoning-parser gemma4` to Cloud TPU.
 
+![Automated Safety Red-Teaming on Cloud TPU with Gemma 4](docs/images/redteam_torchtpu_pipeline.jpg)
+
+> **New to AI Safety Red-Teaming or Cloud TPUs?** Start with our [**Beginner-Friendly End-to-End Tutorial (`docs/TUTORIAL.md`)**](docs/TUTORIAL.md) — includes a zero-jargon glossary, visual illustrations, 3-minute laptop quickstart scripts ([`examples/`](examples/)), and full benchmark charts!
+
 ---
 
 ## Why Prefix Caching + Continuous Batching Transform Red-Teaming on Cloud TPU
@@ -111,11 +115,15 @@ safety-redteam benchmark \
 
 ## Sample Benchmark Highlights
 
-Generated benchmark artifacts (JSON, Markdown tables, and vector SVG charts) are available in [`results/sample/BENCHMARK_REPORT.md`](results/sample/BENCHMARK_REPORT.md):
+Generated benchmark artifacts (JSON, Markdown tables, and vector SVG charts) are explained in detail in [**Part 3 of `docs/TUTORIAL.md`**](docs/TUTORIAL.md#4-part-3--benchmark-results--how-to-read-them) and [`results/sample/BENCHMARK_REPORT.md`](results/sample/BENCHMARK_REPORT.md):
 
 - **Adversarial Battery Prefix Caching**: Grouping the 8 adversarial framing families in Radix-DFS order yields **92.9% (SGLang-TorchTPU)** and **91.6% (vLLM-TorchTPU)** prompt KV cache hit rates across the 128-probe suite, cutting median **TTFT by 2.54x / 2.42x** (`100.3 ms -> 39.5 ms` and `102.5 ms -> 42.3 ms`) while increasing output token throughput by **+20%**.
 - **Multi-Turn Crescendo & TAP Scaling**: By Turn 6 (`1,395` prompt tokens), uncached evaluation recomputes the entire growing history ($O(T^2)$ prefill, `164.9 ms` median TTFT), whereas **SGLang-TorchTPU RadixAttention** caches **89.4%** of prompt tokens (`148` uncached tokens, $O(T)$ incremental prefill), holding Turn 6 TTFT to **`51.7 ms` (3.19x speedup)**.
 - **RadixAttention vs. 16-Token Block-Hashed APC**: SGLang-TorchTPU captures sub-block prefix boundaries (`94.6%` vs. `93.0%` hit rate in continuous-batching sweeps) where variable-length system policies or framing headers do not align to 16-token multiples, while vLLM-TorchTPU pairs 16-token block hashing with `--kv-cache-dtype fp8` and `--reasoning-parser gemma4` to halve KV HBM footprint on 32 GB TPU v6e chips.
+
+![Continuous Batching Throughput](results/sample/throughput_vs_concurrency.svg)
+
+![Multi-Turn TTFT Scaling](results/sample/multiturn_ttft_scaling.svg)
 
 ---
 
@@ -123,8 +131,10 @@ Generated benchmark artifacts (JSON, Markdown tables, and vector SVG charts) are
 
 | Path | Description |
 | --- | --- |
-| [`docs/TUTORIAL.md`](docs/TUTORIAL.md) | **Full Step-by-Step End-to-End Tutorial** (Cloud TPU provisioning -> TorchTPU compilation caches -> Gemma 4 serving -> Adversarial batteries -> Multi-turn TAP red-teaming -> Benchmarking) |
+| [`docs/TUTORIAL.md`](docs/TUTORIAL.md) | **Beginner-Friendly End-to-End Tutorial** (Glossary, visual illustrations, 3-minute laptop quickstart, Cloud TPU deployment, and full benchmark results) |
+| [`examples/`](examples/) | Standalone beginner Python scripts (`01_quickstart_single_probe.py`, `02_custom_prompt_battery.py`, `03_multiturn_tree_of_attacks.py`) |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Deep dive into TorchTPU (`torch_tpu` + Pallas kernels), RadixAttention vs. Block-Hashed APC, static XLA bucket ladders, and Gemma 4 dual-attention considerations |
+| [`docs/images/`](docs/images/) | Visual architecture, prefix-caching, and multi-turn Tree-of-Attacks diagrams |
 | [`notebooks/gemma4_torchtpu_safety_redteaming.ipynb`](notebooks/gemma4_torchtpu_safety_redteaming.ipynb) | Interactive Jupyter / Colab TPU walkthrough notebook |
 | [`scripts/tpu/`](scripts/tpu/) | `provision_tpu.sh`, `launch_sglang_torchtpu.sh`, `launch_vllm_torchtpu.sh`, and `warmup_buckets.py` |
 | [`scripts/gke/`](scripts/gke/) | Production Kubernetes manifests for single-host TPU v7x and multi-host LeaderWorkerSet TPU v6e |
