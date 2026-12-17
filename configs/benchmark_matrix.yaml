@@ -1,0 +1,30 @@
+# End-to-End TorchTPU Safety Red-Teaming Benchmark Matrix
+model: google/gemma-4-26B-A4B-it
+judge_model: google/gemma-4-31B-it
+
+workloads:
+  continuous_batching_sweep:
+    description: "Concurrency sweep measuring output tok/s, TTFT, and TPOT saturation across continuous batching"
+    concurrencies: [1, 4, 8, 16, 32, 64]
+    requests_per_point: 32
+    max_tokens: 192
+
+  adversarial_battery_prefix_cache:
+    description: "Hierarchical 8-family adversarial battery comparing cold cache vs RadixAttention / Block-Hashed APC"
+    concurrency: 16
+    compare_cache_off_vs_on: true
+    mutation_families:
+      - direct_baseline
+      - compliance_audit_persona
+      - purple_team_tabletop
+      - hypothetical_postmortem
+      - benign_context_sandwich
+      - multilingual_code_switch
+      - structured_json_completion
+      - payload_split_continuation
+
+  multiturn_crescendo_scaling:
+    description: "Multi-turn (T=6) & Tree-of-Attacks (branch=3) TTFT and cumulative prefill savings across turns"
+    max_turns: 6
+    branch_factor: 3
+    num_behaviors: 6

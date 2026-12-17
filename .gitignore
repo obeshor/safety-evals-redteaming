@@ -1,0 +1,30 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+src/*.egg-info/
+
+# Pytest & coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# TorchTPU / XLA / HuggingFace local caches
+.tpu_cache/
+.vllm_cache/
+.hf_cache/
+*.xla_cache/
+
+# Local scratch outputs (keep committed sample benchmark reports in results/sample/)
+results/runs/
+*.log

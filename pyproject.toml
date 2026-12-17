@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "safety-evals-redteaming"
+version = "0.1.0"
+description = "High-Throughput Safety Evals & Automated Red-Teaming with SGLang-TorchTPU and vLLM-TorchTPU using Gemma 4"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+authors = [
+  { name = "Safety Evals & TorchTPU Contributors" }
+]
+keywords = [
+  "tpu",
+  "torchtpu",
+  "sglang",
+  "vllm",
+  "gemma-4",
+  "safety-evals",
+  "red-teaming",
+  "radix-attention",
+  "prefix-caching",
+]
+dependencies = [
+  "click>=8.1.0",
+  "fastapi>=0.110.0",
+  "httpx>=0.27.0",
+  "pydantic>=2.6.0",
+  "pyyaml>=6.0.1",
+  "uvicorn>=0.29.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0.0",
+  "pytest-asyncio>=0.23.0",
+]
+
+[project.scripts]
+safety-redteam = "safety_redteam.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

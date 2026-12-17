@@ -1,0 +1,90 @@
+# Single-Host Cloud TPU v7x (Ironwood, 4 chips / 8 TensorCores) GKE Deployment for SGLang-TorchTPU
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sglang-torchtpu-gemma4
+  labels:
+    app: sglang-torchtpu-gemma4
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sglang-torchtpu-gemma4
+  template:
+    metadata:
+      labels:
+        app: sglang-torchtpu-gemma4
+    spec:
+      nodeSelector:
+        cloud.google.com/gke-tpu-accelerator: tpu7x
+        cloud.google.com/gke-tpu-topology: 2x2x1
+      containers:
+        - name: sglang-torchtpu
+          image: lmsysorg/sglang:v0.1.0-tpu
+          env:
+            - name: SGLANG_PLATFORM
+              value: "tpu_oot"
+            - name: TORCH_TPU_TIER3_COMPILATION_CACHE_ROOT
+              value: "/cache/torchtpu_tier3"
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: hf-token-secret
+                  key: token
+                  optional: true
+          command: ["python3", "-m", "sglang.launch_server"]
+          args:
+            - "--model-path=google/gemma-4-26B-A4B-it"
+            - "--device=tpu"
+            - "--tp-size=8"
+            - "--dtype=bfloat16"
+            - "--context-length=16384"
+            - "--mem-fraction-static=0.84"
+            - "--enable-torch-compile"
+            - "--tpu-compile-tokens"
+            - "128"
+            - "256"
+            - "512"
+            - "1024"
+            - "2048"
+            - "4096"
+            - "--tpu-compile-bs"
+            - "1"
+            - "2"
+            - "4"
+            - "8"
+            - "16"
+            - "32"
+            - "64"
+            - "--enable-cache-report"
+            - "--host=0.0.0.0"
+            - "--port=30000"
+          ports:
+            - containerPort: 30000
+          resources:
+            limits:
+              google.com/tpu: "4"
+          volumeMounts:
+            - name: dshm
+              mountPath: /dev/shm
+            - name: tpu-compile-cache
+              mountPath: /cache
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Gi
+        - name: tpu-compile-cache
+          persistentVolumeClaim:
+            claimName: torchtpu-tier3-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sglang-torchtpu-service
+spec:
+  selector:
+    app: sglang-torchtpu-gemma4
+  ports:
+    - port: 30000
+      targetPort: 30000

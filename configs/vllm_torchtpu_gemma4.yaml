@@ -1,0 +1,36 @@
+# vLLM-TorchTPU Serving & Safety Evaluation Profile (Cloud TPU v7x Ironwood & v6e Trillium)
+engine: vllm-torchtpu
+base_url: http://127.0.0.1:8000/v1
+
+hardware:
+  tpu_generation: tpu7x # Also supports v6e-8 (Trillium 2x4) with --kv-cache-dtype fp8
+  tensor_parallel_size: 8
+
+models:
+  target: google/gemma-4-26B-A4B-it
+  attacker: google/gemma-4-26B-A4B-it
+  judge: google/gemma-4-31B-it
+
+serving_flags:
+  max_model_len: 16384
+  max_num_seqs: 128
+  max_num_batched_tokens: 8192
+  kv_cache_dtype: fp8
+  disable_chunked_mm_input: true
+  reasoning_parser: gemma4
+  async_scheduling: true
+  enable_prefix_caching: true
+  enable_prompt_tokens_details: true
+
+compilation_cache:
+  torch_tpu_tier3_root: /mnt/disks/tpu_cache/torchtpu_tier3
+  vllm_cache_root: /mnt/disks/tpu_cache/vllm_cache
+  check_recompilation: 0
+
+evaluation:
+  concurrency: 32
+  max_tokens_target: 384
+  max_tokens_judge: 256
+  temperature_target: 0.2
+  temperature_attacker: 0.7
+  temperature_judge: 0.0

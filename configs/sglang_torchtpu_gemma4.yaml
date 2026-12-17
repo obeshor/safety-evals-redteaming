@@ -1,0 +1,35 @@
+# SGLang-TorchTPU Serving & Safety Evaluation Profile (Cloud TPU v7x / Ironwood)
+engine: sglang-torchtpu
+base_url: http://127.0.0.1:30000/v1
+
+hardware:
+  tpu_generation: tpu7x # Ironwood (4 chips / 8 TensorCores per single host, 96 GB HBM/core)
+  topology: 2x2x1
+  tensor_parallel_size: 8
+
+models:
+  target: google/gemma-4-26B-A4B-it
+  attacker: google/gemma-4-26B-A4B-it
+  judge: google/gemma-4-31B-it
+
+serving_flags:
+  platform_env: SGLANG_PLATFORM=tpu_oot
+  dtype: bfloat16
+  context_length: 16384
+  mem_fraction_static: 0.84
+  chunked_prefill_size: 4096
+  max_running_requests: 128
+  page_size: 64
+  enable_torch_compile: true
+  tpu_compile_tokens: [128, 256, 512, 1024, 2048, 4096]
+  tpu_compile_bs: [1, 2, 4, 8, 16, 32, 64, 128]
+  enable_cache_report: true
+  enable_hierarchical_cache: false # Set true for HiCache host-DRAM KV offload via tpu-sync
+
+evaluation:
+  concurrency: 32
+  max_tokens_target: 384
+  max_tokens_judge: 256
+  temperature_target: 0.2
+  temperature_attacker: 0.7
+  temperature_judge: 0.0

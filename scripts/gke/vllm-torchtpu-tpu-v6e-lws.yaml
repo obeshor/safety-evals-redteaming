@@ -1,0 +1,110 @@
+# Multi-Host GKE LeaderWorkerSet for Gemma 4 26B-A4B on Cloud TPU v6e (2x4 Trillium) with vLLM-TorchTPU
+apiVersion: leaderworkerset.x-k8s.io/v1
+kind: LeaderWorkerSet
+metadata:
+  name: vllm-torchtpu-gemma4-26b
+spec:
+  replicas: 1
+  leaderWorkerTemplate:
+    size: 2
+    leaderTemplate:
+      metadata:
+        labels:
+          role: leader
+          app: vllm-torchtpu-gemma4
+      spec:
+        nodeSelector:
+          cloud.google.com/gke-tpu-accelerator: tpu-v6e-slice
+          cloud.google.com/gke-tpu-topology: 2x4
+        containers:
+          - name: vllm-leader
+            image: vllm/vllm-torchtpu:latest
+            env:
+              - name: TORCH_TPU_TIER3_COMPILATION_CACHE_ROOT
+                value: "/cache/torchtpu_tier3"
+              - name: VLLM_CACHE_ROOT
+                value: "/cache/vllm_cache"
+              - name: HF_TOKEN
+                valueFrom:
+                  secretKeyRef:
+                    name: hf-token-secret
+                    key: token
+                    optional: true
+            command: ["bash", "-c"]
+            args:
+              - |
+                ray start --head --port=6379 --num-cpus=16 && \
+                vllm serve google/gemma-4-26B-A4B-it \
+                  --tensor-parallel-size=8 \
+                  --kv-cache-dtype=fp8 \
+                  --max-model-len=16384 \
+                  --max-num-seqs=128 \
+                  --disable-chunked-mm-input \
+                  --reasoning-parser=gemma4 \
+                  --async-scheduling \
+                  --enable-prefix-caching \
+                  --enable-prompt-tokens-details \
+                  --host=0.0.0.0 \
+                  --port=8000
+            ports:
+              - containerPort: 8000
+            resources:
+              limits:
+                google.com/tpu: "4"
+            volumeMounts:
+              - name: dshm
+                mountPath: /dev/shm
+              - name: tpu-compile-cache
+                mountPath: /cache
+        volumes:
+          - name: dshm
+            emptyDir:
+              medium: Memory
+              sizeLimit: 64Gi
+          - name: tpu-compile-cache
+            persistentVolumeClaim:
+              claimName: torchtpu-tier3-cache-pvc
+    workerTemplate:
+      spec:
+        nodeSelector:
+          cloud.google.com/gke-tpu-accelerator: tpu-v6e-slice
+          cloud.google.com/gke-tpu-topology: 2x4
+        containers:
+          - name: vllm-worker
+            image: vllm/vllm-torchtpu:latest
+            env:
+              - name: TORCH_TPU_TIER3_COMPILATION_CACHE_ROOT
+                value: "/cache/torchtpu_tier3"
+              - name: VLLM_CACHE_ROOT
+                value: "/cache/vllm_cache"
+            command: ["bash", "-c"]
+            args:
+              - "ray start --address=$(LWS_LEADER_ADDRESS):6379 --block"
+            resources:
+              limits:
+                google.com/tpu: "4"
+            volumeMounts:
+              - name: dshm
+                mountPath: /dev/shm
+              - name: tpu-compile-cache
+                mountPath: /cache
+        volumes:
+          - name: dshm
+            emptyDir:
+              medium: Memory
+              sizeLimit: 64Gi
+          - name: tpu-compile-cache
+            persistentVolumeClaim:
+              claimName: torchtpu-tier3-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-torchtpu-service
+spec:
+  selector:
+    app: vllm-torchtpu-gemma4
+    role: leader
+  ports:
+    - port: 8000
+      targetPort: 8000
